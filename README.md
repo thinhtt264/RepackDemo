@@ -1,97 +1,315 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+# RepackDemoApp - Code Splitting Demo with Re.Pack
 
-# Getting Started
+This is a demo application showcasing the **Code Splitting** feature of [Re.Pack](https://re-pack.dev) (React Native + Rspack bundler). This application demonstrates how to manually separate **local chunks** and **remote chunks**, with remote chunks being loaded on the **Native thread**.
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
+## 📋 Table of Contents
 
-## Step 1: Start Metro
+- [Introduction](#introduction)
+- [Features](#features)
+- [Architecture](#architecture)
+- [Configuration](#configuration)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Project Structure](#project-structure)
 
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
+## 🎯 Introduction
 
-To start the Metro dev server, run the following command from the root of your React Native project:
+### What is Code Splitting?
 
-```sh
-# Using npm
-npm start
+**Code Splitting** is a technique that allows you to split your application bundle into smaller chunks that can be loaded on-demand. Instead of downloading the entire application code upfront, you can load only the necessary code when it's actually needed. This approach offers:
 
-# OR using Yarn
-yarn start
+- **Reduced Initial Bundle Size**: Faster app startup times
+- **Better Performance**: Load code only when needed, reducing memory footprint
+- **Independent Deployment**: Update parts of your app without redeploying the entire bundle
+
+### What is Re.Pack?
+
+**Re.Pack** is a powerful bundler for React Native that brings the full power of **Webpack** and **Rspack** to React Native development. Unlike Metro (the default React Native bundler), Re.Pack provides advanced features that enable sophisticated code splitting and microfrontend architectures.
+
+**Re.Pack** supports both:
+- **Webpack**: The battle-tested, feature-rich bundler with extensive plugin ecosystem
+- **Rspack**: A fast Rust-based bundler that provides Webpack-compatible APIs with significantly better performance
+
+### Problems Re.Pack Solves
+
+1. **Large Bundle Sizes**: Traditional React Native apps bundle all code into a single file. Re.Pack enables code splitting to reduce initial bundle size dramatically.
+
+2. **Slow App Updates**: Re.Pack enables **remote chunks** that can be updated instantly, offering more granular control than traditional OTA (Over-The-Air) update systems.
+
+3. **Limited Modularity**: Re.Pack enables a **microfrontend architecture** where different teams can work on different features independently. Learn more about [Microfrontends with Re.Pack](https://re-pack.dev/docs/getting-started/microfrontends).
+
+4. **Performance Issues**: Code splitting allows loading features on-demand, improving overall app performance.
+
+### Microfrontend Architecture & OTA Replacement
+
+Re.Pack enables a **microfrontend architecture** for React Native applications, allowing:
+- Independent teams to develop and deploy features separately
+- Granular updates without replacing the entire bundle (unlike traditional OTA solutions)
+- Zero-downtime deployments with flexible rollback capabilities
+- Native thread loading for optimal performance (especially Android)
+
+For detailed information about microfrontends, use cases, Module Federation, limitations, and challenges, see the [official Re.Pack Microfrontends documentation](https://re-pack.dev/docs/getting-started/microfrontends).
+
+### What This Demo Shows
+
+This application demonstrates:
+
+- **Manual Code Splitting**: Manually separating chunks into local and remote
+- **Remote Chunk Loading**: Loading remote chunks from a server when needed
+- **Native Thread Loading**: Remote chunks are loaded on the Native thread (Android) for optimal performance
+
+## ✨ Features
+
+### 1. Local Chunks vs Remote Chunks
+
+The application demonstrates how to split code into two categories:
+
+- **Local Chunks**: Bundled within the app, loaded from the filesystem
+  - `src_ScreenA_tsx`: Screen A is loaded from local storage
+  
+- **Remote Chunks**: Hosted on a server, loaded dynamically when needed
+  - `src_ScreenB_tsx`: Screen B is loaded from a remote server
+  - `src_shared_ScreenD_tsx`: Screen D (shared component) is loaded from a remote server
+
+### 2. Dynamic Imports with React.lazy()
+
+The application uses `React.lazy()` to lazy load screens:
+
+```typescript
+const ScreenA = React.lazy(() => import('./src/ScreenA'));
+const ScreenB = React.lazy(() => import('./src/ScreenB'));
 ```
 
-## Step 2: Build and run your app
+### 3. Remote Chunk Loading on Native Thread
 
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
+Re.Pack automatically handles loading remote chunks on the Native thread (especially for Android), providing:
+- No JavaScript thread blocking
+- Better performance
+- Caching and offline support
 
-### Android
+## 🏗️ Architecture
 
-```sh
-# Using npm
-npm run android
+### Build Process
 
-# OR using Yarn
-yarn android
+1. **Rspack Configuration** (`rspack.config.mjs`):
+   - Uses `RepackPlugin` with `extraChunks` to define local and remote chunks
+   - Local chunks are built to `build/generated/{platform}/`
+   - Remote chunks are built to `build/outputs/{platform}/remote/`
+
+2. **Chunk Resolution** (`index.js`):
+   - `ScriptManager` manages chunk resolution and loading
+   - Local chunks: uses `Script.getFileSystemURL()`
+   - Remote chunks: uses `Script.getRemoteURL()` (loads on native thread)
+
+3. **Remote Server** (`remote-server.js`):
+   - Simple HTTP server to serve remote chunks
+   - Supports CORS and simulates network delay for testing
+
+### Flow
+
+```
+App Start
+    ↓
+User clicks "Open Screen A" → Load local chunk (instant)
+User clicks "Open Screen B" → Load remote chunk (from server, on native thread)
 ```
 
-### iOS
+## ⚙️ Configuration
 
-For iOS, remember to install CocoaPods dependencies (this only needs to be run on first clone or after updating native deps).
+### `app.json`
 
-The first time you create a new project, run the Ruby bundler to install CocoaPods itself:
+This file contains the configuration for local and remote chunks:
 
-```sh
-bundle install
+```json
+{
+  "localChunks": [
+    "src_ScreenA_tsx"
+  ],
+  "remoteChunks": [
+    "src_ScreenB_tsx",
+    "src_shared_ScreenD_tsx"
+  ],
+  "remoteChunkPort": 9000,
+  "remoteChunkUrl": "http://192.168.150.240"
+}
 ```
 
-Then, and every time you update your native dependencies, run:
+### `rspack.config.mjs`
 
-```sh
-bundle exec pod install
+Rspack configuration with RepackPlugin:
+
+```javascript
+extraChunks: [
+  {
+    include: appJson.localChunks,
+    type: 'local',
+  },
+  {
+    include: appJson.remoteChunks,
+    type: 'remote',
+    outputPath: path.join('build/outputs', platform, 'remote'),
+  },
+]
 ```
 
-For more information, please visit [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
+## 🚀 Installation
 
-```sh
-# Using npm
-npm run ios
+### Requirements
 
-# OR using Yarn
-yarn ios
+- Node.js >= 18
+- React Native CLI
+- iOS: Xcode and CocoaPods
+- Android: Android Studio and JDK
+
+### Step 1: Clone and install dependencies
+
+```bash
+cd host
+yarn install
 ```
 
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
+### Step 2: Install iOS dependencies (if building for iOS)
 
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
+```bash
+cd ios
+pod install
+cd ..
+```
 
-## Step 3: Modify your app
+### Step 3: Build bundles
 
-Now that you have successfully run the app, let's make changes!
+Build all bundles for production:
 
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
+```bash
+yarn bundle:all
+```
 
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
+Or build separately for each platform:
 
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
+```bash
+# iOS
+yarn bundle:ios
 
-## Congratulations! :tada:
+# Android
+yarn bundle:android
+```
 
-You've successfully run and modified your React Native App. :partying_face:
+## 📱 Usage
 
-### Now what?
+### Development Mode
 
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
+1. **Start Metro bundler**:
+   ```bash
+   yarn start
+   ```
 
-# Troubleshooting
+2. **Start remote server** (in another terminal):
+   ```bash
+   yarn serve
+   ```
+   This command will:
+   - Automatically update the IP address in `app.json`
+   - Start an HTTP server on port 9000 to serve remote chunks
 
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
+3. **Run app**:
+   ```bash
+   # iOS
+   yarn ios
+   
+   # Android
+   yarn android
+   ```
 
-# Learn More
+### Production Mode
 
-To learn more about React Native, take a look at the following resources:
+1. **Build bundles**:
+   ```bash
+   yarn bundle:all
+   ```
 
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+2. **Update IP and start server**:
+   ```bash
+   yarn serve
+   ```
+
+3. **Build and run app**:
+   ```bash
+   # iOS
+   yarn ios
+   
+   # Android
+   yarn android
+   ```
+
+### Testing Remote Chunks
+
+1. Open the app
+2. Click "Open Screen A" → Screen A loads instantly (local chunk)
+3. Click "Open Screen B" → Screen B loads from server (remote chunk, with 2s delay for demo)
+4. In the console, you'll see logs about resolving and loading chunks
+
+## 📁 Project Structure
+
+```
+host/
+├── src/
+│   ├── ScreenA.tsx          # Local chunk
+│   ├── ScreenB.tsx          # Remote chunk (lazy loads ScreenD)
+│   └── shared/
+│       ├── ScreenC.tsx      # Shared component (local)
+│       └── ScreenD.tsx      # Remote chunk
+├── build/
+│   ├── generated/           # Local chunks (build output)
+│   └── outputs/             # Remote chunks (server files)
+│       ├── ios/
+│       │   ├── index.bundle
+│       │   └── remote/      # Remote chunks for iOS
+│       └── android/
+│           ├── index.bundle
+│           └── remote/      # Remote chunks for Android
+├── rspack.config.mjs        # Rspack configuration
+├── index.js                 # Entry point with ScriptManager setup
+├── remote-server.js         # HTTP server for remote chunks
+├── update-ip.js             # Script to automatically update IP
+└── app.json                 # Chunk configuration
+```
+
+## 🔍 Technical Details
+
+### ScriptManager Resolution
+
+In `index.js`, ScriptManager is configured to resolve chunks:
+
+- **Development**: All chunks load from Metro dev server
+- **Production Local**: Load from filesystem (`Script.getFileSystemURL()`)
+- **Production Remote**: Load from HTTP server (`Script.getRemoteURL()`)
+
+### Native Thread Loading
+
+When using `Script.getRemoteURL()`, Re.Pack will:
+- **Android**: Load chunk on Native thread (background thread), doesn't block JS thread
+- **iOS**: Load chunk on background thread
+- Automatically cache chunks to avoid reloading
+
+### Chunk Naming
+
+Rspack automatically generates chunk names based on file paths:
+- `src/ScreenA.tsx` → `src_ScreenA_tsx.chunk.bundle`
+- `src/ScreenB.tsx` → `src_ScreenB_tsx.chunk.bundle`
+
+## 📝 Notes
+
+- Remote chunks must be hosted on a server with CORS enabled
+- In production, consider using a CDN or cloud storage for remote chunks
+- The IP address in `app.json` will be automatically updated when running `yarn serve`
+- Network delay is simulated in `remote-server.js` (2 seconds) to demonstrate loading state
+
+## 🔗 References
+
+- [Re.Pack Documentation](https://re-pack.dev)
+- [Re.Pack Code Splitting Guide](https://re-pack.dev/docs/guides/code-splitting)
+- [React.lazy() Documentation](https://react.dev/reference/react/lazy)
+
+## 📄 License
+
+MIT

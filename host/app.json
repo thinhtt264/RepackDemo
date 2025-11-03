@@ -1,0 +1,13 @@
+{
+  "name": "RepackDemoApp",
+  "displayName": "RepackDemoApp",
+  "localChunks": [
+    "src_ScreenA_tsx"
+  ],
+  "remoteChunks": [
+    "src_ScreenB_tsx",
+    "src_shared_ScreenD_tsx"
+  ],
+  "remoteChunkPort": 9000,
+  "remoteChunkUrl": "http://192.168.150.240"
+}
